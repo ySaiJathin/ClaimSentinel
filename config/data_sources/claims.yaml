@@ -1,0 +1,107 @@
+# DataSource config for the "claims" domain, sourced from the CMS Synthetic Medicare
+# Claims PUF outpatient.csv file. Field names are the real CCW/RIF fields verified
+# against the source's own May 2023 user guide (see specs/001-claims-data-quality-monitor/research.md §1).
+id: claims
+display_name: "Institutional Claims (Outpatient)"
+domain: claims
+
+expected_schema:
+  - field_name: BENE_ID
+    type: string
+    required: true
+  - field_name: CLM_ID
+    type: string
+    required: true
+  - field_name: CLM_FROM_DT
+    type: date
+    required: true
+  - field_name: ICD_DGNS_CD1
+    type: string
+    required: true
+  - field_name: HCPCS_CD
+    type: string
+    required: false
+  - field_name: PRVDR_NUM
+    type: string
+    required: true
+  - field_name: CLM_PMT_AMT
+    type: decimal
+    required: false
+  # Documented in the CMS Synthetic Medicare Claims PUF user guide (Table 6-3) as
+  # always [Blank] for the outpatient file in this data release — not a defect.
+  - field_name: FI_NUM
+    type: string
+    required: false
+    always_blank: true
+  - field_name: AT_PHYSN_UPIN
+    type: string
+    required: false
+    always_blank: true
+
+sla_schedule:
+  frequency: daily
+  expected_by: "06:00"
+
+reference_sets:
+  - provider_crosswalk
+
+# --- How to add or tune a rule here (no source code changes needed) ---
+# Add an entry below with a unique `id`, one of the `type`s below, and a `condition`
+# shaped for that type. Run `monitor rules validate --source claims` to check it,
+# then `monitor run --source claims --batch <path>` — the change applies immediately.
+#
+#   completeness           flags blank/missing values in target_field.
+#                           condition: {} (none needed)
+#   validity                flags target_field values that fail a check — pick one:
+#                           condition: {pattern: "<regex>"}
+#                           condition: {allowed_values: ["a", "b", ...]}
+#                           condition: {min: <number>} and/or {max: <number>}
+#   uniqueness               flags duplicate rows across a set of key fields.
+#                           condition: {key_fields: [field1, field2, ...]}
+#   referential_integrity    flags target_field values missing from a reference set
+#                           (must be listed under reference_sets: above, with a
+#                           matching file under config/reference/).
+#                           condition: {reference_set: "<id>", reference_key: "<field>"}
+#
+# Every rule also takes: severity (info | warning | critical), enabled (default true).
+# target_field may not be marked always_blank: true above (contracts/rule-config-schema.md
+# validation rule 7 — such a rule would always fire as a false positive).
+rules:
+  - id: bene_id_required
+    type: completeness
+    target_field: BENE_ID
+    severity: critical
+
+  - id: clm_id_required
+    type: completeness
+    target_field: CLM_ID
+    severity: critical
+
+  - id: diagnosis_code_valid
+    type: validity
+    target_field: ICD_DGNS_CD1
+    condition:
+      # ICD-10-CM shape as stored in CMS RIF claims files (no decimal point,
+      # e.g. "E1140" rather than "E11.40").
+      pattern: "^[A-TV-Z][0-9][0-9AB][0-9A-Z]{0,4}$"
+    severity: warning
+
+  - id: no_duplicate_claims
+    type: uniqueness
+    condition:
+      key_fields: [CLM_ID]
+    severity: critical
+
+  - id: provider_must_exist
+    type: referential_integrity
+    target_field: PRVDR_NUM
+    condition:
+      reference_set: provider_crosswalk
+      reference_key: PRVDR_NUM
+    severity: critical
+    enabled: true
+
+anomaly_detection:
+  volume_zscore_threshold: 2.5
+  baseline_window_runs: 14
+  min_runs_for_baseline: 3

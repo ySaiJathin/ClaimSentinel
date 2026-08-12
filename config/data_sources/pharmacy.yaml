@@ -1,0 +1,82 @@
+# DataSource config for the "pharmacy" domain, sourced from the CMS Synthetic Medicare
+# Claims PUF pde.csv (Part D Event) file. Field names verified against the source's
+# own May 2023 user guide (see specs/001-claims-data-quality-monitor/research.md §1).
+id: pharmacy
+display_name: "Part D Prescription Drug Events (PDE)"
+domain: pharmacy
+
+expected_schema:
+  - field_name: BENE_ID
+    type: string
+    required: true
+  - field_name: PDE_ID
+    type: string
+    required: true
+  - field_name: SRVC_DT
+    type: date
+    required: true
+  - field_name: PROD_SRVC_ID
+    type: string
+    required: true
+  - field_name: QTY_DSPNSD_NUM
+    type: decimal
+    required: false
+  - field_name: DAYS_SUPLY_NUM
+    type: integer
+    required: false
+  - field_name: TOT_RX_CST_AMT
+    type: decimal
+    required: false
+  # Documented in the CMS Synthetic Medicare Claims PUF user guide (Table 6-5) as
+  # always [Blank] for the Part D file in this data release — not a defect.
+  - field_name: ADJSTMT_DLTN_CD
+    type: string
+    required: false
+    always_blank: true
+  - field_name: CTSTRPHC_CVRG_CD
+    type: string
+    required: false
+    always_blank: true
+
+sla_schedule:
+  frequency: daily
+  expected_by: "07:00"
+
+reference_sets:
+  - ndc_code_list
+
+# --- How to add or tune a rule here (no source code changes needed) ---
+# See config/data_sources/claims.yaml for the full reference of rule `type`s and
+# their `condition` shapes (completeness, validity, uniqueness, referential_integrity).
+# Run `monitor rules validate --source pharmacy` after editing, then `monitor run
+# --source pharmacy --batch <path>` — the change applies immediately, no restart needed.
+rules:
+  - id: bene_id_required
+    type: completeness
+    target_field: BENE_ID
+    severity: critical
+
+  - id: pde_id_required
+    type: completeness
+    target_field: PDE_ID
+    severity: critical
+
+  - id: no_duplicate_pde
+    type: uniqueness
+    condition:
+      key_fields: [PDE_ID]
+    severity: critical
+
+  - id: ndc_code_must_exist
+    type: referential_integrity
+    target_field: PROD_SRVC_ID
+    condition:
+      reference_set: ndc_code_list
+      reference_key: PROD_SRVC_ID
+    severity: warning
+    enabled: true
+
+anomaly_detection:
+  volume_zscore_threshold: 2.5
+  baseline_window_runs: 14
+  min_runs_for_baseline: 3

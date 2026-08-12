@@ -1,0 +1,85 @@
+# DataSource config for the "prior_auth" domain. No public dataset among the three
+# referenced sources contains real prior-authorization transactions (the Healthcare.gov
+# Exchange PUFs are plan/benefit-design reference files, not transaction records — see
+# specs/001-claims-data-quality-monitor/research.md §1 correction). This schema is a
+# fixture structurally modeled on the claims shape above, plus an auth_status field
+# representative of a real authorization transaction.
+id: prior_auth
+display_name: "Prior Authorization Requests (fixture)"
+domain: prior_auth
+
+expected_schema:
+  - field_name: BENE_ID
+    type: string
+    required: true
+  - field_name: AUTH_ID
+    type: string
+    required: true
+  - field_name: SRVC_FROM_DT
+    type: date
+    required: true
+  - field_name: SRVC_THRU_DT
+    type: date
+    required: false
+  - field_name: ICD_DGNS_CD1
+    type: string
+    required: true
+  - field_name: HCPCS_CD
+    type: string
+    required: false
+  - field_name: PRVDR_NUM
+    type: string
+    required: true
+  - field_name: AUTH_STATUS
+    type: string
+    required: true
+
+sla_schedule:
+  frequency: daily
+  expected_by: "08:00"
+
+reference_sets:
+  - provider_crosswalk
+
+# --- How to add or tune a rule here (no source code changes needed) ---
+# See config/data_sources/claims.yaml for the full reference of rule `type`s and
+# their `condition` shapes (completeness, validity, uniqueness, referential_integrity).
+# Run `monitor rules validate --source prior_auth` after editing, then `monitor run
+# --source prior_auth --batch <path>` — the change applies immediately, no restart needed.
+rules:
+  - id: bene_id_required
+    type: completeness
+    target_field: BENE_ID
+    severity: critical
+
+  - id: auth_id_required
+    type: completeness
+    target_field: AUTH_ID
+    severity: critical
+
+  - id: no_duplicate_requests
+    type: uniqueness
+    condition:
+      key_fields: [AUTH_ID]
+    severity: critical
+
+  - id: auth_status_valid
+    type: validity
+    target_field: AUTH_STATUS
+    condition:
+      allowed_values: ["approved", "denied", "pending"]
+    severity: warning
+
+  - id: provider_must_exist
+    type: referential_integrity
+    target_field: PRVDR_NUM
+    condition:
+      reference_set: provider_crosswalk
+      reference_key: PRVDR_NUM
+    severity: critical
+    enabled: true
+
+anomaly_detection:
+  volume_zscore_threshold: 2.5
+  baseline_window_runs: 14
+  min_runs_for_baseline: 3

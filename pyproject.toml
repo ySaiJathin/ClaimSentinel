@@ -1,0 +1,48 @@
+[project]
+name = "claims-data-quality-monitor"
+version = "0.1.0"
+description = "Prototype monitor for data-quality issues, processing anomalies, and SLA risk in claims, pharmacy, and prior-authorization data pipelines."
+requires-python = ">=3.11"
+dependencies = [
+    "pandas>=2.2",
+    "pydantic>=2.7",
+    "PyYAML>=6.0",
+    "streamlit>=1.35",
+    "SQLAlchemy>=2.0",
+]
+
+[project.optional-dependencies]
+llm = [
+    "anthropic>=0.30",
+]
+dev = [
+    "pytest>=8.0",
+    "ruff>=0.5",
+    "black>=24.0",
+]
+
+[project.scripts]
+monitor = "src.cli.main:app"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["src*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP"]
+
+[tool.black]
+line-length = 100
+target-version = ["py311"]
